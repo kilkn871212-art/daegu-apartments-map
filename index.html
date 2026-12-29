@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>대구 아파트 전세 매물 지도</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; display: flex; height: 100vh; overflow: hidden; color: #1e293b; background: #f8fafc; }
+  #sidebar { width: 380px; min-width: 320px; max-width: 42vw; height: 100vh; display: flex; flex-direction: column; background: #ffffff; border-right: 1px solid #e2e8f0; z-index: 1000; box-shadow: 2px 0 12px rgba(0,0,0,0.06); }
+  #map { flex: 1; height: 100vh; }
+  .header { padding: 14px 16px; background: #0f172a; color: #fff; }
+  .header h1 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .header .sub { font-size: 12px; color: #94a3b8; }
+  .filters { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; display: flex; flex-direction: column; gap: 10px; }
+  .filter-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .gu-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1.5px solid #cbd5e1; background: #fff; user-select: none; }
+  .gu-chip.active { color: #fff; border-color: transparent; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .toggle-row { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; }
+  .toggle-row label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .range-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .range-row input[type=range] { flex: 1; }
+  .search-input { width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
+  .stats-bar { padding: 8px 14px; font-size: 12px; color: #475569; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+  .list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; background: #fff; cursor: pointer; transition: all 0.15s; }
+  .card:hover { border-color: #3b82f6; box-shadow: 0 2px 8px rgba(37,99,235,0.12); }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 4px; }
+  .card-title { font-size: 14px; font-weight: 700; color: #0f172a; }
+  .price { font-size: 14px; font-weight: 800; color: #2563eb; white-space: nowrap; }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 5px; }
+  .badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #334155; font-weight: 600; }
+  .badge.gu { color: #fff; }
+  .badge.warn { background: #fef3c7; color: #92400e; }
+  .badge.rental { background: #fee2e2; color: #991b1b; }
+  .badge.new { background: #dcfce7; color: #166534; }
+  .meta { font-size: 12px; color: #475569; line-height: 1.45; }
+  .card-link { display: inline-block; margin-top: 6px; font-size: 12px; color: #2563eb; text-decoration: none; font-weight: 600; }
+  .card-link:hover { text-decoration: underline; }
+  .pin-marker { display: flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-weight: 800; font-size: 12px; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.35); }
+  .leaflet-popup-content { margin: 10px 12px; max-height: 360px; overflow-y: auto; min-width: 280px; }
+  .popup-cx { font-size: 15px; font-weight: 800; color: #0f172a; margin-bottom: 3px; }
+  .popup-sub { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  .popup-item { border-top: 1px solid #e2e8f0; padding-top: 8px; margin-top: 8px; font-size: 12px; line-height: 1.5; }
+  .popup-btn { display: inline-block; margin-top: 5px; padding: 4px 10px; background: #03c75a; color: #fff !important; text-decoration: none; border-radius: 5px; font-weight: 700; font-size: 12px; }
+  .popup-btn:hover { background: #02b350; }
+  @media (max-width: 768px) {
+    body { flex-direction: column; }
+    #sidebar { width: 100%; max-width: 100%; height: 46vh; }
+    #map { height: 54vh; }
+  }
+</style>
+</head>
+<body>
+  <div id="sidebar">
+    <div class="header">
+      <h1>대구 아파트 전세 매물 지도</h1>
+      <div class="sub">업데이트: 2026-12-29 19:35 · 최신순 정렬 · 3.5억 이하 저층</div>
+    </div>
+    <div class="filters">
+      <div class="filter-row" id="guFilters"></div>
+      <div class="toggle-row">
+        <label><input type="checkbox" id="chkMixed" checked /> 주상복합 포함</label>
+        <label><input type="checkbox" id="chkRental" checked /> 민간임대 포함</label>
+        <label><input type="checkbox" id="chkImmediate" /> 즉시입주만</label>
+      </div>
+      <div class="range-row">
+        <span>최대 보증금:</span>
+        <input type="range" id="maxPrice" min="15000" max="35000" step="1000" value="35000" />
+        <strong id="maxPriceLabel">3억 5,000만</strong>
+      </div>
+      <input type="text" id="searchBox" class="search-input" placeholder="단지명, 동, 지하철역, 옵션(에어컨·판상형 등) 검색..." />
+    </div>
+    <div class="stats-bar">
+      <span id="countLabel">표시 중: 0건</span>
+      <a href="javascript:void(0)" id="resetFit" style="color:#2563eb;text-decoration:none;font-weight:600;">전체 보기</a>
+    </div>
+    <div class="list" id="listingList"></div>
+  </div>
+  <div id="map"></div>
+
+<script>
+const LISTINGS = [{"articleNo": "2670934142", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-29", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "104동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "저/15", "direction": "동향", "moveIn": "즉시입주(협의가능)", "safety": "[부분명시] 무융자(0원) / 전세대출가능명시 / 보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "집볼수있어요, 방4, 대출연계, 1순위전세권무상지원, 4년거주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2670934142", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2670941662", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-29", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "102동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "1/15", "direction": "남향", "moveIn": "즉시입주(협의가능)", "safety": "[부분명시] 무융자(0원) / 전세대출가능명시 / 보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "1층.집볼수있어요, 1순위전세권설정무상, 대출연계, 4년거주.첫입주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2670941662", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2670899260", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-29", "gu": "수성구", "dong": "범물동", "complexName": "수성하늘채르레브", "dongName": "101동", "address": "대구시 수성구 지범로48길 21", "remark": "일반아파트", "priceMan": 34000, "priceLabel": "3억 4,000만", "exclusiveArea": "84.99㎡ (25.7평)", "supplyArea": "108.87㎡ (32.9평)", "rooms": "3", "baths": "2", "approvalYear": "2020", "floor": "4/26", "direction": "남향", "moveIn": "2027-02-22", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.33", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "시스템/풀에어컨, 중문", "transport": "지하철: 용지역(3호선, 도보9분), 범물역(3호선, 도보16분) | 버스: 204, 401, 402, 403, 564, 814 외 11개", "feature": "남향. 채광 좋아요 시스템에어컨3대, 중문 기타사항 협의가능합니다", "url": "https://new.land.naver.com/complexes/126406?articleNo=2670899260", "lat": 35.815659, "lon": 128.64501}, {"articleNo": "2670894786", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-29", "gu": "중구", "dong": "수창동", "complexName": "대구역센트럴자이(주상복합)", "dongName": "101동", "address": "대구시 중구 서성로 99", "remark": "주상복합", "priceMan": 34000, "priceLabel": "3억 4,000만", "exclusiveArea": "84.64㎡ (25.6평)", "supplyArea": "118.17㎡ (35.7평)", "rooms": "3", "baths": "2", "approvalYear": "2017", "floor": "저/39", "direction": "남향", "moveIn": "즉시입주", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.26", "layout": "판상형", "underground": "미기재", "childPark": "미기재", "options": "에어컨, 중문", "transport": "지하철: 달성공원역(3호선, 도보6분), 대구역(1호선/대경, 도보16분), 서문시장역(3호선, 도보15분) | 버스: 101, 101-1, 204, 300, 349, 520 외 10개", "feature": "판상형,앞동,귀한전세,에2대,중문,관리잘된집", "url": "https://new.land.naver.com/complexes/109445?articleNo=2670894786", "lat": 35.875991, "lon": 128.586475}, {"articleNo": "2670789745", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-29", "gu": "북구", "dong": "복현동", "complexName": "복현푸르지오", "dongName": "107동", "address": "대구시 북구 동북로 345", "remark": "일반아파트", "priceMan": 29000, "priceLabel": "2억 9,000만", "exclusiveArea": "84.99㎡ (25.7평)", "supplyArea": "107.82㎡ (32.6평)", "rooms": "3", "baths": "2", "approvalYear": "2013", "floor": "저/15", "direction": "남동향", "moveIn": "2027-02-10 초순(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.44", "layout": "판상형", "underground": "미기재", "childPark": "어린이집/유치원, 초교/통학환경, 공원", "options": "미기재", "transport": "지하철: 동구청역(1호선, 도보18분) | 버스: 232, 232-1, 410-1, 413, 503, 719 외 7개 | 설명: 1구역", "feature": "84판상, 깨끗하게 관리잘됨,조용하고 어린이집 근접", "url": "https://new.land.naver.com/complexes/105431?articleNo=2670789745", "lat": 35.891758, "lon": 128.627682}, {"articleNo": "2670839604", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-29", "gu": "수성구", "dong": "신매동", "complexName": "시지반도유보라", "dongName": "102동", "address": "대구시 수성구 욱수천로 87", "remark": "일반아파트", "priceMan": 34000, "priceLabel": "3억 4,000만", "exclusiveArea": "84.99㎡ (25.7평)", "supplyArea": "113.82㎡ (34.4평)", "rooms": "3", "baths": "2", "approvalYear": "2012", "floor": "1/15", "direction": "남향", "moveIn": "2027-03-05(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.35", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 사월역(2호선, 도보7분), 신매역(2호선, 도보14분) | 버스: 100, 100-1, 309, 349, 399, 509 외 9개", "feature": "", "url": "https://new.land.naver.com/complexes/104193?articleNo=2670839604", "lat": 35.836097, "lon": 128.71177}, {"articleNo": "2670905730", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-29", "gu": "동구", "dong": "신천동", "complexName": "신천역센트럴리버파크", "dongName": "506동", "address": "대구시 동구 동부로 26", "remark": "일반아파트", "priceMan": 25500, "priceLabel": "2억 5,500만", "exclusiveArea": "84.87㎡ (25.7평)", "supplyArea": "109.69㎡ (33.2평)", "rooms": "3", "baths": "2", "approvalYear": "2011", "floor": "2/23", "direction": "남향", "moveIn": "즉시입주(협의가능) / 입주협의", "safety": "[부분명시] 무융자(0원) / 전세대출가능명시 / 보증보험(계약전확인)", "parking": "1.28", "layout": "3베이", "underground": "미기재", "childPark": "초교/통학환경", "options": "미기재", "transport": "지하철: 신천역(1호선, 도보5분), 칠성시장역(1호선, 도보18분) | 버스: 101, 101-1, 410, 410-1, 425, 518 외 9개 | 설명: 역세권", "feature": "남향 아늑한 단지뷰 역세권아파트 넓고 반듯한구조", "url": "https://new.land.naver.com/complexes/27510?articleNo=2670905730", "lat": 35.872704, "lon": 128.615605}, {"articleNo": "2670641377", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-28", "gu": "동구", "dong": "신암동", "complexName": "동대구해모로스퀘어이스트", "dongName": "107동", "address": "대구시 동구 동북로75길 13", "remark": "민간임대/임대세대포함(59세대)", "priceMan": 31000, "priceLabel": "3억 1,000만", "exclusiveArea": "84.94㎡ (25.7평)", "supplyArea": "108.64㎡ (32.9평)", "rooms": "3", "baths": "2", "approvalYear": "2024", "floor": "3/10", "direction": "남동향", "moveIn": "2027-03-04 초순(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.31", "layout": "미기재", "underground": "미기재", "childPark": "초교/통학환경, 산책로", "options": "에어컨", "transport": "지하철: 동구청역(1호선, 도보13분) | 버스: 101, 101-1, 232, 232-1, 401, 413 외 15개", "feature": "84A귀한전세.에어컨4대,출입 편한 동,보러오세요", "url": "https://new.land.naver.com/complexes/132107?articleNo=2670641377", "lat": 35.889563, "lon": 128.630203}, {"articleNo": "2670732167", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-28", "gu": "수성구", "dong": "범물동", "complexName": "수성하늘채르레브", "dongName": "105동", "address": "대구시 수성구 지범로48길 21", "remark": "일반아파트", "priceMan": 32000, "priceLabel": "3억 2,000만", "exclusiveArea": "77.99㎡ (23.6평)", "supplyArea": "100.20㎡ (30.3평)", "rooms": "3", "baths": "2", "approvalYear": "2020", "floor": "저/24", "direction": "남동향", "moveIn": "2027-03-01(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.33", "layout": "미기재", "underground": "미기재", "childPark": "초교/통학환경, 산책로", "options": "에어컨", "transport": "지하철: 용지역(3호선, 도보9분), 범물역(3호선, 도보16분) | 버스: 204, 401, 402, 403, 564, 814 외 11개 | 설명: 역세권, 지하철3호선역, 용지역 도보5분", "feature": "귀한타입전세.에어컨3대.남동향.지하철3호선역세권.아이키우기좋은", "url": "https://new.land.naver.com/complexes/126406?articleNo=2670732167", "lat": 35.815659, "lon": 128.64501}, {"articleNo": "2670639440", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-28", "gu": "북구", "dong": "연경동", "complexName": "연경동화아이위시", "dongName": "101동", "address": "대구시 북구 동화천로 190", "remark": "일반아파트", "priceMan": 25000, "priceLabel": "2억 5,000만", "exclusiveArea": "84.99㎡ (25.7평)", "supplyArea": "109.15㎡ (33.0평)", "rooms": "3", "baths": "2", "approvalYear": "2020", "floor": "4/18", "direction": "남동향", "moveIn": "즉시입주", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.57", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "버스: 501, 503, 동구8, 북구2, 북구5", "feature": "탁트인 동화천 뻥뷰,햇살짱짱,관리잘됨,옵션다수", "url": "https://new.land.naver.com/complexes/120095?articleNo=2670639440", "lat": 35.940481, "lon": 128.613854}, {"articleNo": "2670537858", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-28", "gu": "중구", "dong": "남산동", "complexName": "로하스남산(주상복합)", "dongName": "1동", "address": "대구시 중구 남산로6안길 47", "remark": "주상복합", "priceMan": 28000, "priceLabel": "2억 8,000만", "exclusiveArea": "80.12㎡ (24.2평)", "supplyArea": "106.40㎡ (32.2평)", "rooms": "3", "baths": "2", "approvalYear": "2018", "floor": "저/19", "direction": "남향", "moveIn": "즉시입주", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.13", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "에어컨", "transport": "지하철: 남산역(3호선, 도보5분), 명덕역(1호선/3호선, 도보8분) | 버스: 300, 306, 349, 405, 410-1, 503 외 14개", "feature": "이사협의,에어컨3대,명덕역5분,조건최대협의", "url": "https://new.land.naver.com/complexes/120878?articleNo=2670537858", "lat": 35.856812, "lon": 128.586127}, {"articleNo": "2670617360", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-28", "gu": "북구", "dong": "칠성동2가", "complexName": "대구역유림노르웨이숲(주상복합)", "dongName": "101동", "address": "대구시 북구 칠성남로26길 11", "remark": "주상복합", "priceMan": 29000, "priceLabel": "2억 9,000만", "exclusiveArea": "84.91㎡ (25.7평)", "supplyArea": "116.20㎡ (35.2평)", "rooms": "3", "baths": "2", "approvalYear": "2017", "floor": "저/33", "direction": "남동향", "moveIn": "2027-01-30 하순(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.17", "layout": "미기재", "underground": "미기재", "childPark": "초교/통학환경, 지상공원", "options": "시스템/풀에어컨, 오븐", "transport": "지하철: 대구역(1호선/대경, 도보7분), 중앙로역(1호선, 도보12분) | 버스: 101, 101-1, 204, 304, 349, 401 외 14개 | 설명: 역세권", "feature": "좋은 임대인,광역철도개통,시스템에어컨2,이사협의가능", "url": "https://new.land.naver.com/complexes/109581?articleNo=2670617360", "lat": 35.877271, "lon": 128.592964}, {"articleNo": "2670481233", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-28", "gu": "동구", "dong": "율하동", "complexName": "e편한세상세계육상선수촌2단지", "dongName": "208동", "address": "대구시 동구 안심로16길 71", "remark": "일반아파트", "priceMan": 25000, "priceLabel": "2억 5,000만", "exclusiveArea": "74.80㎡ (22.6평)", "supplyArea": "99.42㎡ (30.1평)", "rooms": "3", "baths": "2", "approvalYear": "2011", "floor": "저/12", "direction": "남향", "moveIn": "2027-02-05", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.27", "layout": "판상형", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 율하역(1호선, 도보17분) | 버스: 북구3, 수성3, 수성3-1", "feature": "주방씽크대교체, 집상태깨끗한집, 일조권좋은 판상형 남향집, 편의시설이용", "url": "https://new.land.naver.com/complexes/102627?articleNo=2670481233", "lat": 35.862289, "lon": 128.694105}, {"articleNo": "2670472282", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-27", "gu": "동구", "dong": "숙천동", "complexName": "대구혁신도시서한이다음4차", "dongName": "1201동", "address": "대구시 동구 초례로 50", "remark": "일반아파트", "priceMan": 20000, "priceLabel": "2억", "exclusiveArea": "84.77㎡ (25.6평)", "supplyArea": "108.15㎡ (32.7평)", "rooms": "3", "baths": "2", "approvalYear": "2016", "floor": "저/10", "direction": "남향", "moveIn": "2027-03-28(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.32", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "버스: 708, 802, 814, 동구6", "feature": "27.03월28일이사협의. 조용하게 살기좋은 집", "url": "https://new.land.naver.com/complexes/108477?articleNo=2670472282", "lat": 35.879021, "lon": 128.752815}, {"articleNo": "2670298691", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-26", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "103동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "2/15", "direction": "동향", "moveIn": "즉시입주(협의가능)", "safety": "[부분명시] 무융자(0원) / 전세대출가능명시 / 보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "집볼수있어요,필로티, 대출연계, 1순위전세권무상지원, 4년거주.첫입주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2670298691", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2670426540", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-26", "gu": "동구", "dong": "봉무동", "complexName": "협성휴포레이시아폴리스(주상복합)", "dongName": "105동", "address": "대구시 동구 팔공로 260", "remark": "주상복합", "priceMan": 35000, "priceLabel": "3억 5,000만", "exclusiveArea": "108.98㎡ (33.0평)", "supplyArea": "144.94㎡ (43.8평)", "rooms": "4", "baths": "2", "approvalYear": "2018", "floor": "2/18", "direction": "남서향", "moveIn": "즉시입주(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.35", "layout": "미기재", "underground": "미기재", "childPark": "초교/통학환경, 봉무공원", "options": "미기재", "transport": "버스: 101, 101-1, 401, 501, 동구8, 북구2 외 3개", "feature": "넓은 평수 필로티 귀한 전세 , 깨끗한 공실, 트인 전망", "url": "https://new.land.naver.com/complexes/111069?articleNo=2670426540", "lat": 35.92231, "lon": 128.642932}, {"articleNo": "2670162465", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-24", "gu": "남구", "dong": "봉덕동", "complexName": "봉덕2차화성파크드림", "dongName": "101동", "address": "대구시 남구 대덕로 161", "remark": "일반아파트", "priceMan": 32000, "priceLabel": "3억 2,000만", "exclusiveArea": "84.97㎡ (25.7평)", "supplyArea": "110.80㎡ (33.5평)", "rooms": "3", "baths": "2", "approvalYear": "2022", "floor": "1/23", "direction": "남동향", "moveIn": "2027-08-31 하순", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.36", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "시스템/풀에어컨", "transport": "버스: 240, 349, 401, 405, 564, 730 외 5개", "feature": "깔끔한 인테리어 시스템 에어컨 4대", "url": "https://new.land.naver.com/complexes/129970?articleNo=2670162465", "lat": 35.841657, "lon": 128.601816}, {"articleNo": "2670008486", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-24", "gu": "남구", "dong": "봉덕동", "complexName": "앞산비스타동원", "dongName": "105동", "address": "대구시 남구 신촌길 57", "remark": "민간임대/임대세대포함(24세대)", "priceMan": 30000, "priceLabel": "3억", "exclusiveArea": "84.97㎡ (25.7평)", "supplyArea": "112.26㎡ (34.0평)", "rooms": "3", "baths": "2", "approvalYear": "2021", "floor": "저/22", "direction": "남동향", "moveIn": "2027-01-20(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.35", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "중문", "transport": "버스: 240, 349, 401, 405, 564, 730 외 5개", "feature": "중문. 안정감 있는 저층 입니다.", "url": "https://new.land.naver.com/complexes/122135?articleNo=2670008486", "lat": 35.838596, "lon": 128.602313}, {"articleNo": "2669914527", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-23", "gu": "동구", "dong": "각산동", "complexName": "대구혁신도시서한이다음1차", "dongName": "207동", "address": "대구시 동구 이노밸리로29길 56", "remark": "일반아파트", "priceMan": 30000, "priceLabel": "3억", "exclusiveArea": "84.46㎡ (25.5평)", "supplyArea": "115.18㎡ (34.8평)", "rooms": "4", "baths": "2", "approvalYear": "2015", "floor": "4/15", "direction": "남서향", "moveIn": "2027-02-10 초순(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.24", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "버스: 708, 동구4, 동구4-1, 동구7", "feature": "신지 초록산조망. 확장형거실. 남서향으로 방4개. 이사협의 가능함.", "url": "https://new.land.naver.com/complexes/108185?articleNo=2669914527", "lat": 35.883947, "lon": 128.71423}, {"articleNo": "2669437027", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-21", "gu": "남구", "dong": "이천동", "complexName": "교대역푸르지오트레힐즈", "dongName": "109동", "address": "대구시 남구 이천로19길 16", "remark": "민간임대/임대세대포함(80세대)", "priceMan": 35000, "priceLabel": "3억 5,000만", "exclusiveArea": "84.93㎡ (25.7평)", "supplyArea": "108.54㎡ (32.8평)", "rooms": "3", "baths": "2", "approvalYear": "2025", "floor": "저/36", "direction": "남서향", "moveIn": "즉시입주", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.33", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "풀옵션", "transport": "지하철: 건들바위역(3호선, 도보10분), 교대역(1호선, 도보12분), 대봉교역(3호선, 도보17분) | 버스: 204, 240, 304, 401, 504, 509 외 5개", "feature": "전세추천 앞산뷰 풀옵션 인테리어이쁜집 주방특화 주인거주", "url": "https://new.land.naver.com/complexes/142778?articleNo=2669437027", "lat": 35.851119, "lon": 128.597477}, {"articleNo": "2669134678", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-21", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "103동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "4/15", "direction": "동향", "moveIn": "즉시입주", "safety": "[부분명시] 무융자(0원) / 전세대출가능명시 / 보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개 | 설명: 두류역", "feature": "즉시입주,첫입주,대출가능,최우선순위,설정비용지원", "url": "https://new.land.naver.com/complexes/133970?articleNo=2669134678", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2669408464", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-21", "gu": "동구", "dong": "봉무동", "complexName": "이시아폴리스더샵3차", "dongName": "305동", "address": "대구시 동구 팔공로51길 10", "remark": "일반아파트", "priceMan": 31000, "priceLabel": "3억 1,000만", "exclusiveArea": "96.86㎡ (29.3평)", "supplyArea": "127.24㎡ (38.5평)", "rooms": "3", "baths": "2", "approvalYear": "2013", "floor": "3/19", "direction": "남동향", "moveIn": "2027-02-15", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.33", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "버스: 101, 101-1, 401, 501, 동구8, 북구2 외 3개", "feature": "생활권이편리한 앞동 필로티구조 알파룸있음 주인세대", "url": "https://new.land.naver.com/complexes/104052?articleNo=2669408464", "lat": 35.92459, "lon": 128.63849}, {"articleNo": "2669137444", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-19", "gu": "남구", "dong": "봉덕동", "complexName": "앞산봉덕영무예다음", "dongName": "103동", "address": "대구시 남구 대봉로 12", "remark": "민간임대/임대세대포함(36세대)", "priceMan": 35000, "priceLabel": "3억 5,000만", "exclusiveArea": "84.83㎡ (25.7평)", "supplyArea": "110.64㎡ (33.5평)", "rooms": "3", "baths": "2", "approvalYear": "2020", "floor": "저/18", "direction": "남동향", "moveIn": "2027-03-31(협의가능)", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.28", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "버스: 240, 349, 401, 405, 410, 564 외 6개", "feature": "시원한신천조망,입주조건조율가능,귀한전세", "url": "https://new.land.naver.com/complexes/122042?articleNo=2669137444", "lat": 35.839828, "lon": 128.605054}, {"articleNo": "2669124921", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-19", "gu": "수성구", "dong": "파동", "complexName": "수성아이파크", "dongName": "102동", "address": "대구시 수성구 파동로22길 15", "remark": "일반아파트", "priceMan": 33000, "priceLabel": "3억 3,000만", "exclusiveArea": "84.97㎡ (25.7평)", "supplyArea": "117.56㎡ (35.6평)", "rooms": "3", "baths": "2", "approvalYear": "2016", "floor": "저/15", "direction": "남동향", "moveIn": "즉시입주(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.23", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "에어컨", "transport": "버스: 240, 304, 405, 413, 가창2, 수성5 외 2개", "feature": "새집같이 깨끗하게 관리 잘된집, 앞동멋진전망, 천정형 에어컨4", "url": "https://new.land.naver.com/complexes/109537?articleNo=2669124921", "lat": 35.81343, "lon": 128.618765}, {"articleNo": "2668320656", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-16", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "102동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "저/15", "direction": "남향", "moveIn": "즉시입주(협의가능)", "safety": "[부분명시] 무융자(0원) / 전세대출가능명시 / 보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "집볼수있어요, 1순위전세권설정무상, 방4개, 대출연계, 4년, 첫입주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2668320656", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2668327173", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-16", "gu": "북구", "dong": "연경동", "complexName": "연경대광로제비앙더퍼스트", "dongName": "101동", "address": "대구시 북구 동화천로 220", "remark": "일반아파트", "priceMan": 33000, "priceLabel": "3억 3,000만", "exclusiveArea": "109.51㎡ (33.1평)", "supplyArea": "135.71㎡ (41.1평)", "rooms": "4", "baths": "2", "approvalYear": "2020", "floor": "2/18", "direction": "남동향", "moveIn": "즉시입주", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.42", "layout": "미기재", "underground": "미기재", "childPark": "어린이집/유치원, 초교/통학환경", "options": "에어컨", "transport": "버스: 501, 503, 동구8, 북구2, 북구5", "feature": "에어컨5대o 적극조율할게요 즉시입주가능 깨끗하고 간접조명설치o", "url": "https://new.land.naver.com/complexes/122165?articleNo=2668327173", "lat": 35.941348, "lon": 128.616861}, {"articleNo": "2668197200", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-15", "gu": "북구", "dong": "고성동1가", "complexName": "힐스테이트대구역오페라(주상복합)", "dongName": "104동", "address": "대구시 북구 칠성남로 30", "remark": "주상복합", "priceMan": 35000, "priceLabel": "3억 5,000만", "exclusiveArea": "84.35㎡ (25.5평)", "supplyArea": "117.13㎡ (35.4평)", "rooms": "3", "baths": "2", "approvalYear": "2024", "floor": "저/47", "direction": "남서향", "moveIn": "즉시입주(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.34", "layout": "판상형, 맞통풍", "underground": "미기재", "childPark": "미기재", "options": "시스템/풀에어컨, 드레스룸, 팬트리", "transport": "지하철: 북구청역(3호선, 도보11분), 달성공원역(3호선, 도보12분) | 버스: 101, 101-1, 204, 300, 520, 618 외 5개 | 설명: 힐스테이트대구역, 대구역", "feature": "세입자세, 풀에어컨, 아늑한 단지뷰, 더블펜트리 수납 좋은 판상B", "url": "https://new.land.naver.com/complexes/131451?articleNo=2668197200", "lat": 35.879183, "lon": 128.583296}, {"articleNo": "2667861078", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-14", "gu": "남구", "dong": "대명동", "complexName": "대명역센트럴엘리프", "dongName": "111동", "address": "대구시 남구 대명로14길 60", "remark": "일반아파트", "priceMan": 35000, "priceLabel": "3억 5,000만", "exclusiveArea": "84.62㎡ (25.6평)", "supplyArea": "110.67㎡ (33.5평)", "rooms": "3", "baths": "2", "approvalYear": "2022", "floor": "저/25", "direction": "남동향", "moveIn": "2027-02-05(협의가능)", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.37", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "인덕션, 중문, 시공옵션(줄눈/탄성)", "transport": "지하철: 대명역(1호선, 도보7분), 서부정류장역(1호선, 도보10분) | 버스: 306, 320, 326, 501, 518, 564 외 13개", "feature": "엘리프 전월세 모두보유. 비교안내. 조건최대조율. 즉시안내", "url": "https://new.land.naver.com/complexes/127571?articleNo=2667861078", "lat": 35.836482, "lon": 128.563755}, {"articleNo": "2667844453", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-14", "gu": "북구", "dong": "연경동", "complexName": "연경우방아이유쉘더포레스트", "dongName": "105동", "address": "대구시 북구 연경중앙로11길 33", "remark": "일반아파트", "priceMan": 25000, "priceLabel": "2억 5,000만", "exclusiveArea": "76.53㎡ (23.2평)", "supplyArea": "99.00㎡ (29.9평)", "rooms": "3", "baths": "2", "approvalYear": "2020", "floor": "저/13", "direction": "남동향", "moveIn": "즉시입주(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.31", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "에어컨, 중문", "transport": "버스: 501, 503, 동구8, 북구2, 북구5", "feature": "밝고 깨끗,에어컨2,중문,조율가", "url": "https://new.land.naver.com/complexes/122046?articleNo=2667844453", "lat": 35.945278, "lon": 128.614236}, {"articleNo": "2667639855", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-12", "gu": "북구", "dong": "읍내동", "complexName": "학정역효성해링턴플레이스", "dongName": "105동", "address": "대구시 북구 관음로 295", "remark": "일반아파트", "priceMan": 27000, "priceLabel": "2억 7,000만", "exclusiveArea": "84.90㎡ (25.7평)", "supplyArea": "115.07㎡ (34.8평)", "rooms": "3", "baths": "2", "approvalYear": "2018", "floor": "2/25", "direction": "남향", "moveIn": "즉시입주(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.32", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "에어컨, 중문, 시공옵션(줄눈/탄성)", "transport": "버스: 3, 527, 706, 북구5, 칠곡1, 칠곡1-1 외 7개 | 설명: 학정역", "feature": "아이들 놀기좋은 필로티2층, 투인원 에어컨, 중문, 줄눈, 이사협의", "url": "https://new.land.naver.com/complexes/111519?articleNo=2667639855", "lat": 35.954554, "lon": 128.55223}, {"articleNo": "2667405584", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-11", "gu": "동구", "dong": "신기동", "complexName": "신기역극동스타클래스(주상복합)", "dongName": "101동", "address": "대구시 동구 반야월로26길 17", "remark": "주상복합", "priceMan": 27000, "priceLabel": "2억 7,000만", "exclusiveArea": "84.82㎡ (25.7평)", "supplyArea": "111.67㎡ (33.8평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "4/18", "direction": "남향", "moveIn": "즉시입주", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.31", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "에어컨", "transport": "지하철: 신기역(1호선, 도보11분) | 버스: 555, 518, 55, 618, 651, 708 외 13개", "feature": "첫 입주 즉시입주가능 남향 에어컨 협의 안정적인4층", "url": "https://new.land.naver.com/complexes/143065?articleNo=2667405584", "lat": 35.872322, "lon": 128.701556}, {"articleNo": "2667345344", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-11", "gu": "동구", "dong": "신천동", "complexName": "신천역센트럴리버파크", "dongName": "506동", "address": "대구시 동구 동부로 26", "remark": "일반아파트", "priceMan": 26000, "priceLabel": "2억 6,000만", "exclusiveArea": "84.87㎡ (25.7평)", "supplyArea": "109.69㎡ (33.2평)", "rooms": "3", "baths": "2", "approvalYear": "2011", "floor": "2/23", "direction": "남향", "moveIn": "2026-12-29(협의가능)", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.28", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 신천역(1호선, 도보5분), 칠성시장역(1호선, 도보18분) | 버스: 101, 101-1, 410, 410-1, 425, 518 외 9개", "feature": "햇살조은 남향집 옵션확장형 빠른이사 가능", "url": "https://new.land.naver.com/complexes/27510?articleNo=2667345344", "lat": 35.872704, "lon": 128.615605}, {"articleNo": "2666068586", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-04", "gu": "북구", "dong": "고성동1가", "complexName": "힐스테이트대구역오페라(주상복합)", "dongName": "103동", "address": "대구시 북구 칠성남로 30", "remark": "주상복합", "priceMan": 35000, "priceLabel": "3억 5,000만", "exclusiveArea": "84.87㎡ (25.7평)", "supplyArea": "118.21㎡ (35.8평)", "rooms": "4", "baths": "2", "approvalYear": "2024", "floor": "저/47", "direction": "남동향", "moveIn": "즉시입주", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.34", "layout": "미기재", "underground": "미기재", "childPark": "어린이집/유치원", "options": "시스템/풀에어컨", "transport": "지하철: 북구청역(3호선, 도보11분), 달성공원역(3호선, 도보12분) | 버스: 101, 101-1, 204, 300, 520, 618 외 5개 | 설명: 대구역", "feature": "예쁜집 풀에어컨 다이닝강화 바닥타일 바로입주 적극조율", "url": "https://new.land.naver.com/complexes/131451?articleNo=2666068586", "lat": 35.879183, "lon": 128.583296}, {"articleNo": "2666056382", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-04", "gu": "동구", "dong": "봉무동", "complexName": "이시아폴리스더샵3차", "dongName": "305동", "address": "대구시 동구 팔공로51길 10", "remark": "일반아파트", "priceMan": 31000, "priceLabel": "3억 1,000만", "exclusiveArea": "96.86㎡ (29.3평)", "supplyArea": "127.24㎡ (38.5평)", "rooms": "3", "baths": "2", "approvalYear": "2013", "floor": "3/19", "direction": "남동향", "moveIn": "2027-02-05(협의가능)", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.33", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "버스: 101, 101-1, 401, 501, 동구8, 북구2 외 3개", "feature": "층간소음걱정없는 필로티 매물입니다.", "url": "https://new.land.naver.com/complexes/104052?articleNo=2666056382", "lat": 35.92459, "lon": 128.63849}, {"articleNo": "2665408641", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-02", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "102동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "1/15", "direction": "남향", "moveIn": "즉시입주", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "1순위안심매물,금융권 대출 80프로 연계,전세권 설정비 지원,첫입주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2665408641", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2665410563", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-02", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "102동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "2/15", "direction": "남향", "moveIn": "즉시입주", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "1순위안심매물,금융권 대출 80프로 연계,전세권 설정비 지원,첫입주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2665410563", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2665414204", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-02", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "103동", "address": "대구시 북구 태전로7길 34", "remark": "일반아파트", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "2/15", "direction": "동향", "moveIn": "즉시입주", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "초교/통학환경", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "", "url": "https://new.land.naver.com/complexes/133970?articleNo=2665414204", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2665416184", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-02", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "103동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "4/15", "direction": "동향", "moveIn": "즉시입주", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "1순위안심매물,금융권 대출 80프로 연계,전세권 설정비 지원,첫입주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2665416184", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2665419367", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-02", "gu": "북구", "dong": "태전동", "complexName": "태전역광신프로그레스", "dongName": "104동", "address": "대구시 북구 태전로7길 34", "remark": "민간임대(시행사/장기임대추정)", "priceMan": 24000, "priceLabel": "2억 4,000만", "exclusiveArea": "84.96㎡ (25.7평)", "supplyArea": "110.19㎡ (33.3평)", "rooms": "3", "baths": "2", "approvalYear": "2023", "floor": "1/15", "direction": "동향", "moveIn": "즉시입주", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.30", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "지하철: 태전역(3호선, 도보18분), 구암역(3호선, 도보18분) | 버스: 250, 250-1, 724, 북구7, 북구8, 칠곡1 외 3개", "feature": "1순위안심매물,금융권 대출 80프로 연계,전세권 설정비 지원,첫입주", "url": "https://new.land.naver.com/complexes/133970?articleNo=2665419367", "lat": 35.923152, "lon": 128.540424}, {"articleNo": "2665174491", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-01", "gu": "북구", "dong": "연경동", "complexName": "연경대광로제비앙더퍼스트", "dongName": "102동", "address": "대구시 북구 동화천로 220", "remark": "일반아파트", "priceMan": 25000, "priceLabel": "2억 5,000만", "exclusiveArea": "84.98㎡ (25.7평)", "supplyArea": "109.09㎡ (33.0평)", "rooms": "3", "baths": "2", "approvalYear": "2020", "floor": "저/18", "direction": "남서향", "moveIn": "즉시입주(협의가능)", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.42", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "풀옵션, 에어컨", "transport": "버스: 501, 503, 동구8, 북구2, 북구5", "feature": "에어컨2 풀옵션 동화천 힐링전원뷰 밝고 깨끗", "url": "https://new.land.naver.com/complexes/122165?articleNo=2665174491", "lat": 35.941348, "lon": 128.616861}, {"articleNo": "2665206355", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-01", "gu": "남구", "dong": "봉덕동", "complexName": "봉덕화성파크드림", "dongName": "101동", "address": "대구시 남구 대봉로14길 30", "remark": "일반아파트", "priceMan": 31000, "priceLabel": "3억 1,000만", "exclusiveArea": "84.85㎡ (25.7평)", "supplyArea": "107.36㎡ (32.5평)", "rooms": "3", "baths": "2", "approvalYear": "2019", "floor": "저/20", "direction": "남향", "moveIn": "2027-03-25 하순", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.28", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "붙박이장", "transport": "버스: 240, 401, 405, 564, 730, 달서6 외 2개", "feature": "정남향. 햇살좋음. 안방붙박이장. 관리잘되어 깨끗함. 조건협의", "url": "https://new.land.naver.com/complexes/117301?articleNo=2665206355", "lat": 35.842696, "lon": 128.605238}, {"articleNo": "2665188834", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-12-01", "gu": "수성구", "dong": "파동", "complexName": "수성아이파크", "dongName": "101동", "address": "대구시 수성구 파동로22길 15", "remark": "일반아파트", "priceMan": 32000, "priceLabel": "3억 2,000만", "exclusiveArea": "76.91㎡ (23.3평)", "supplyArea": "106.41㎡ (32.2평)", "rooms": "3", "baths": "2", "approvalYear": "2016", "floor": "저/15", "direction": "남향", "moveIn": "2026-12-24 중순(협의가능)", "safety": "[공식무융자] 융자금없음(공식0원) / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.23", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "미기재", "transport": "버스: 240, 304, 405, 413, 가창2, 수성5 외 2개", "feature": "조용하고 아늑한 법이산전망", "url": "https://new.land.naver.com/complexes/109537?articleNo=2665188834", "lat": 35.81343, "lon": 128.618765}, {"articleNo": "2664922866", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-11-30", "gu": "동구", "dong": "신암동", "complexName": "동대구역센텀화성파크드림", "dongName": "117동", "address": "대구시 동구 아양로 133", "remark": "민간임대/임대세대포함(76세대)", "priceMan": 29500, "priceLabel": "2억 9,500만", "exclusiveArea": "75.87㎡ (23.0평)", "supplyArea": "97.13㎡ (29.4평)", "rooms": "3", "baths": "2", "approvalYear": "2025", "floor": "저/14", "direction": "남동향", "moveIn": "2027-02-12", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.37", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "에어컨, 중문", "transport": "지하철: 동구청역(1호선, 도보11분), 동대구역(대경, 도보16분) | 버스: 101, 101-1, 156, 232, 232-1, 401 외 21개", "feature": "귀한전세, 단지조망, 에어컨2대, 중문, 관리잘된집", "url": "https://new.land.naver.com/complexes/145742?articleNo=2664922866", "lat": 35.88711, "lon": 128.627395}, {"articleNo": "2664877189", "collectedAt": "2026-12-29 17:12:29", "confirmDate": "2026-11-30", "gu": "동구", "dong": "사복동", "complexName": "대구혁신LH이노힐즈", "dongName": "802동", "address": "대구시 동구 메디밸리로 35", "remark": "일반아파트", "priceMan": 23000, "priceLabel": "2억 3,000만", "exclusiveArea": "74.99㎡ (22.7평)", "supplyArea": "97.33㎡ (29.4평)", "rooms": "3", "baths": "2", "approvalYear": "2015", "floor": "저/15", "direction": "남서향", "moveIn": "2026-11-13", "safety": "[무융자0원] 융자금0원 / 신탁·근저당없음 / 전세대출·보증보험(계약전확인)", "parking": "1.20", "layout": "미기재", "underground": "미기재", "childPark": "미기재", "options": "식기세척기, 붙박이장", "transport": "지하철: 대구한의대병원역(1호선, 도보11분) | 버스: 555, 55, 555-7, 708, 802, 814 외 3개", "feature": "이사협의 붙박이장 주방 화장실수리 식세기 상태최상입니다", "url": "https://new.land.naver.com/complexes/107578?articleNo=2664877189", "lat": 35.875918, "lon": 128.748481}];
+const GU_COLORS = {"수성구": "#2563eb", "동구": "#16a34a", "북구": "#ea580c", "남구": "#9333ea", "중구": "#dc2626"};
+const GU_ORDER = ["수성구", "동구", "북구", "남구", "중구"];
+const selectedGus = new Set(GU_ORDER);
+
+const map = L.map('map').setView([35.8714, 128.6014], 12);
+const googleRoad = L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&hl=ko&x={x}&y={y}&z={z}', {
+  subdomains: ['0', '1', '2', '3'],
+  attribution: '&copy; Google Maps',
+  maxZoom: 20
+}).addTo(map);
+const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 19
+});
+const googleHybrid = L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&hl=ko&x={x}&y={y}&z={z}', {
+  subdomains: ['0', '1', '2', '3'],
+  attribution: '&copy; Google Maps',
+  maxZoom: 20
+});
+L.control.layers({
+  "일반 지도 (한글)": googleRoad,
+  "오픈스트리트맵 (OSM)": osm,
+  "위성 지도 (하이브리드)": googleHybrid
+}).addTo(map);
+
+let markerLayer = L.layerGroup().addTo(map);
+let markerByKey = {};
+
+function fmtMan(man) {
+  const eok = Math.floor(man / 10000);
+  const rem = man % 10000;
+  if (eok > 0 && rem > 0) return `${eok}억 ${rem.toLocaleString()}만`;
+  if (eok > 0) return `${eok}억`;
+  return `${man.toLocaleString()}만`;
+}
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function buildGuFilters() {
+  const wrap = document.getElementById('guFilters');
+  GU_ORDER.forEach(gu => {
+    const cnt = LISTINGS.filter(x => x.gu === gu).length;
+    const chip = document.createElement('span');
+    chip.className = 'gu-chip active';
+    chip.style.background = GU_COLORS[gu];
+    chip.innerHTML = `${gu} (${cnt})`;
+    chip.onclick = () => {
+      if (selectedGus.has(gu)) {
+        selectedGus.delete(gu);
+        chip.classList.remove('active');
+        chip.style.background = '#fff';
+      } else {
+        selectedGus.add(gu);
+        chip.classList.add('active');
+        chip.style.background = GU_COLORS[gu];
+      }
+      render();
+    };
+    wrap.appendChild(chip);
+  });
+}
+
+function getFiltered() {
+  const showMixed = document.getElementById('chkMixed').checked;
+  const showRental = document.getElementById('chkRental').checked;
+  const onlyImmediate = document.getElementById('chkImmediate').checked;
+  const maxP = parseInt(document.getElementById('maxPrice').value, 10);
+  const q = document.getElementById('searchBox').value.trim().toLowerCase();
+
+  return LISTINGS.filter(x => {
+    if (!selectedGus.has(x.gu)) return false;
+    if (!showMixed && x.remark.includes('주상복합')) return false;
+    if (!showRental && x.remark.includes('민간임대')) return false;
+    if (onlyImmediate && !x.moveIn.includes('즉시입주')) return false;
+    if (x.priceMan > maxP) return false;
+    if (q) {
+      const hay = `${x.gu} ${x.dong} ${x.complexName} ${x.remark} ${x.options} ${x.transport} ${x.layout} ${x.childPark} ${x.feature}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function render(fitBounds = false) {
+  const filtered = getFiltered();
+  document.getElementById('countLabel').textContent = `표시 중: ${filtered.length}건 / 전체 ${LISTINGS.length}건`;
+
+  markerLayer.clearLayers();
+  markerByKey = {};
+
+  // 단지 좌표별 그룹화
+  const groups = {};
+  filtered.forEach(item => {
+    const key = `${item.complexName}_${item.lat.toFixed(5)}_${item.lon.toFixed(5)}`;
+    if (!groups[key]) groups[key] = { key, gu: item.gu, dong: item.dong, complexName: item.complexName, approvalYear: item.approvalYear, parking: item.parking, address: item.address, lat: item.lat, lon: item.lon, items: [] };
+    groups[key].items.push(item);
+  });
+
+  const bounds = [];
+  Object.values(groups).forEach(g => {
+    const color = GU_COLORS[g.gu] || '#2563eb';
+    const size = g.items.length > 1 ? 30 : 24;
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="pin-marker" style="background:${color};width:${size}px;height:${size}px;">${g.items.length}</div>`,
+      iconSize: [size, size],
+      iconAnchor: [size/2, size/2],
+    });
+    const popupHtml = `
+      <div class="popup-cx">${esc(g.complexName)}</div>
+      <div class="popup-sub">${esc(g.gu)} ${esc(g.dong)} · ${esc(g.approvalYear)}년 승인 · 주차 ${esc(g.parking)}대 (${g.items.length}건)</div>
+      ${g.items.map(it => `
+        <div class="popup-item">
+          <div><strong style="color:#2563eb;font-size:13px;">전세 ${esc(it.priceLabel)}</strong> · ${esc(it.dongName)} ${esc(it.floor)}층 · 방${esc(it.rooms)}·화${esc(it.baths)}</div>
+          <div>면적: 전용 ${esc(it.exclusiveArea)} / 공급 ${esc(it.supplyArea)}</div>
+          <div>구분: <strong>${esc(it.remark)}</strong> · 입주: ${esc(it.moveIn)} · 확인: ${esc(it.confirmDate)}</div>
+          <div>안전: ${esc(it.safety)}</div>
+          ${it.options && it.options !== '미기재' ? `<div>옵션: ${esc(it.options)}</div>` : ''}
+          ${it.layout && it.layout !== '미기재' ? `<div>구조: ${esc(it.layout)}</div>` : ''}
+          ${it.childPark && it.childPark !== '미기재' ? `<div>어린이집/공원: ${esc(it.childPark)}</div>` : ''}
+          ${it.transport && it.transport !== '미기재' ? `<div>교통: ${esc(it.transport)}</div>` : ''}
+          <a class="popup-btn" href="${esc(it.url)}" target="_blank" rel="noopener">네이버 부동산 매물 보기 ↗</a>
+        </div>
+      `).join('')}
+    `;
+    const m = L.marker([g.lat, g.lon], { icon }).bindPopup(popupHtml, { maxWidth: 360 });
+    m.addTo(markerLayer);
+    markerByKey[g.key] = m;
+    bounds.push([g.lat, g.lon]);
+  });
+
+  if (fitBounds && bounds.length > 0) {
+    map.fitBounds(bounds, { padding: [35, 35] });
+  }
+
+  // 사이드바 목록 렌더
+  const listEl = document.getElementById('listingList');
+  listEl.innerHTML = '';
+  filtered.forEach(it => {
+    const key = `${it.complexName}_${it.lat.toFixed(5)}_${it.lon.toFixed(5)}`;
+    const card = document.createElement('div');
+    card.className = 'card';
+    const remBadge = it.remark.includes('민간임대')
+      ? `<span class="badge rental">${esc(it.remark)}</span>`
+      : it.remark.includes('주상복합')
+      ? `<span class="badge warn">${esc(it.remark)}</span>`
+      : `<span class="badge">일반아파트</span>`;
+    card.innerHTML = `
+      <div class="card-top">
+        <div class="card-title">${esc(it.complexName)} ${esc(it.dongName)}</div>
+        <div class="price">${esc(it.priceLabel)}</div>
+      </div>
+      <div class="badges">
+        <span class="badge gu" style="background:${GU_COLORS[it.gu] || '#2563eb'}">${esc(it.gu)} ${esc(it.dong)}</span>
+        ${remBadge}
+        <span class="badge">${esc(it.approvalYear)}년</span>
+        ${it.moveIn.includes('즉시입주') ? '<span class="badge new">즉시입주</span>' : ''}
+      </div>
+      <div class="meta">
+        전용 ${esc(it.exclusiveArea)} / 공급 ${esc(it.supplyArea)}<br/>
+        ${esc(it.floor)}층 · 방${esc(it.rooms)}화${esc(it.baths)} · 주차 ${esc(it.parking)}대 · 확인 ${esc(it.confirmDate)}<br/>
+        입주: ${esc(it.moveIn)}
+      </div>
+      <a class="card-link" href="${esc(it.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">네이버 부동산 상세 링크 ↗</a>
+    `;
+    card.onclick = () => {
+      const m = markerByKey[key];
+      if (m) {
+        map.setView([it.lat, it.lon], 15, { animate: true });
+        m.openPopup();
+      }
+    };
+    listEl.appendChild(card);
+  });
+}
+
+document.getElementById('chkMixed').onchange = () => render();
+document.getElementById('chkRental').onchange = () => render();
+document.getElementById('chkImmediate').onchange = () => render();
+document.getElementById('searchBox').oninput = () => render();
+document.getElementById('maxPrice').oninput = (e) => {
+  document.getElementById('maxPriceLabel').textContent = fmtMan(parseInt(e.target.value, 10));
+  render();
+};
+document.getElementById('resetFit').onclick = () => render(true);
+
+buildGuFilters();
+render(true);
+</script>
+</body>
+</html>
